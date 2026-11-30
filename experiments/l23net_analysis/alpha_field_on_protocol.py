@@ -43,8 +43,9 @@ PROTOCOL = {
 }
 
 
-def suite_path():
-    return ROOT / 'results' / 'l23net_alpha_field_on_v1'
+def suite_path(retry=None):
+    name = 'l23net_alpha_field_on_v1' if retry is None else f'l23net_alpha_field_on_v1_retry{retry}'
+    return ROOT / 'results' / name
 
 
 def jobs():
@@ -124,7 +125,9 @@ def check_manifest(directory):
     planned = jobs()
     actual = [{key: job[key] for key in spec} for spec, job in zip(planned, manifest['jobs'])]
     if (len(manifest['jobs']) != len(planned) or actual != planned or
-            any(job['project'] not in PROJECTS for job in manifest['jobs']) or
+            any(job.get('project') not in PROJECTS and
+                (job.get('project') is not None or job.get('job_id') or job.get('submission_attempted'))
+                for job in manifest['jobs']) or
             manifest['protocol'] != PROTOCOL or manifest['s0_sha256'] != gate['sha256'] or
             manifest['code_sha256'] != code_hashes() or manifest['mechanism_sha256'] != dose.mechanism_hashes() or
             ARM not in gate['allowed_arms']):

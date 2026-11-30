@@ -72,6 +72,43 @@ class AlphaFieldOnTests(unittest.TestCase):
             self.assertEqual(saved['jobs'][0]['job_id'], '12345.gadi-pbs')
             self.assertNotIn('job_id', saved['jobs'][1])
 
+    def test_canary_submits_one_job_and_remainder_preserves_it(self):
+        jobs = protocol.jobs()
+        manifest = {'jobs': jobs, 'commit': 'frozen-commit', 'max_concurrent': 8}
+        jobs[0]['project'] = 'fa32'
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            with patch.object(submitter.subprocess, 'check_output', return_value='100.gadi-pbs') as qsub:
+                submitter.submit_jobs(root, manifest, stop=1)
+                qsub.assert_called_once()
+            saved = json.loads((root / 'submission.json').read_text())
+            self.assertEqual(saved['submission_status'], 'canary_submitted')
+            self.assertEqual(saved['jobs'][0]['job_id'], '100.gadi-pbs')
+            self.assertFalse(any(j.get('submission_attempted') for j in saved['jobs'][1:]))
+            for job in saved['jobs'][1:]:
+                job['project'] = 'fa32'
+            with patch.object(submitter.subprocess, 'check_output',
+                              side_effect=[f'{n}.gadi-pbs' for n in range(101, 116)]) as qsub:
+                submitter.submit_jobs(root, saved, first=1)
+            self.assertEqual(qsub.call_count, 15)
+            self.assertNotIn('-W', qsub.call_args_list[7].args[0])
+            self.assertIn('depend=afterok:101.gadi-pbs', qsub.call_args_list[8].args[0])
+            finished = json.loads((root / 'submission.json').read_text())
+            self.assertEqual(finished['submission_status'], 'submitted')
+            self.assertEqual({j['job_id'] for j in finished['jobs']}, {f'{n}.gadi-pbs' for n in range(100, 116)})
+
+    def test_remaining_jobs_require_technical_canary_pass(self):
+        jobs = protocol.jobs()
+        first = jobs[0]
+        first.update(job_id='100.gadi-pbs', project='fa32', submission_attempted=True)
+        manifest = {'jobs': jobs, 'commit': 'frozen-commit', 'submission_status': 'canary_submitted'}
+        with TemporaryDirectory() as folder, patch.object(protocol, 'check_manifest', return_value=(manifest, {}, {})):
+            with self.assertRaisesRegex(ValueError, 'Canary is not technically complete'):
+                submitter.verify_canary(Path(folder), {})
+            jobs[1]['submission_attempted'] = True
+            with self.assertRaisesRegex(ValueError, 'no previous attempts'):
+                submitter.verify_canary(Path(folder), {})
+
     def test_screen_requires_replication_across_histories_and_all_pairs(self):
         rows = scientific_rows([.06, .08])
         result = summarize(rows)

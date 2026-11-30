@@ -166,6 +166,24 @@ def summarize(rows):
             'n_histories': len(rows), 'interpretation': 'Exploratory screen. Secondary inference is descriptive.'}
 
 
+def audit_worker_accounting(folder, job, commit):
+    if (folder / 'worker_exit_code.txt').read_text().strip() != '0':
+        raise ValueError('Worker failed. Inspect job_live.log, pbs.err and failure JSON.')
+    if (folder / 'git_commit.txt').read_text().strip() != commit:
+        raise ValueError('Worker checkout differs from submission')
+    pbs_log = folder / 'pbs.out'
+    pbs = pbs_epilogue(pbs_log)
+    if not pbs['final_accounting_available']:
+        raise ValueError('Final PBS accounting is pending')
+    log = pbs_log.read_text()
+    projects = re.findall(r'^\s*Project:\s+(\S+)\s*$', log, re.MULTILINE)
+    job_ids = re.findall(r'^\s*Job Id:\s+(\S+)\s*$', log, re.MULTILINE)
+    if (pbs['exit_status'] != 0 or not projects or projects[-1] != job['project'] or
+            not job_ids or job_ids[-1] != job['job_id']):
+        raise ValueError('Final PBS exit status, project or job ID differs from submission')
+    return {'job': job['name'], 'job_id': job['job_id'], 'project': job['project'], **pbs}
+
+
 def analyze_suite(directory, *, write=True):
     root = Path(directory)
     manifest, gate, target = p.check_manifest(root)
@@ -179,21 +197,7 @@ def analyze_suite(directory, *, write=True):
             name = job['name']
             folder = root / name
             try:
-                if (folder / 'worker_exit_code.txt').read_text().strip() != '0':
-                    raise ValueError('Worker failed. Inspect job_live.log, pbs.err and failure JSON.')
-                if (folder / 'git_commit.txt').read_text().strip() != manifest['commit']:
-                    raise ValueError('Worker checkout differs from submission')
-                pbs_log = folder / 'pbs.out'
-                pbs = pbs_epilogue(pbs_log)
-                if not pbs['final_accounting_available']:
-                    raise ValueError('Final PBS accounting is pending')
-                log = pbs_log.read_text()
-                projects = re.findall(r'^\s*Project:\s+(\S+)\s*$', log, re.MULTILINE)
-                job_ids = re.findall(r'^\s*Job Id:\s+(\S+)\s*$', log, re.MULTILINE)
-                if (pbs['exit_status'] != 0 or not projects or projects[-1] != job['project'] or
-                        not job_ids or job_ids[-1] != job['job_id']):
-                    raise ValueError('Final PBS exit status, project or job ID differs from submission')
-                accounting.append({'job': name, 'job_id': job['job_id'], 'project': job['project'], **pbs})
+                accounting.append(audit_worker_accounting(folder, job, manifest['commit']))
                 rows.append(analyze_pair(folder, job, p.archive_pair(job, sources[job['history']]), gate, target))
                 report_hashes[name] = sha256(folder / p.REPORT)
             except (OSError, ValueError, KeyError) as exc:
