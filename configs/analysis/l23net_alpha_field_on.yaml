@@ -1,0 +1,11 @@
+defaults:
+  - l23net_s1
+  - _self_
+
+mode: discovery
+condition: mdd
+arm: fixed_alpha
+alpha_suite: null
+history: null
+resource_request:
+  walltime_hours: 2.0
