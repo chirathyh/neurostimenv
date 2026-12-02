@@ -1,0 +1,13 @@
+defaults:
+  - l23net_s1
+  - _self_
+
+mode: restoration
+condition: mdd
+# This is the field arm. The conductance schedule is recorded separately.
+arm: sham
+restoration_suite: null
+history: null
+restore_inhibition: true
+resource_request:
+  walltime_hours: 2.0
