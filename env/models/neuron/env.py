@@ -32,7 +32,9 @@ import matplotlib.pyplot as plt
 class NeuronEnv(gym.Env):
     def __init__(self, args, MPI_VAR, ENV_SEED=0):
         self.args = args
-        self.MPI_VAR = MPI_VAR
+        # copy: callers reuse one MPI_VAR dict across environments; adding ENV_SEED in place
+        # would shift the seeds of every later environment (same ENV_SEED -> different circuit).
+        self.MPI_VAR = dict(MPI_VAR)
         self.MPI_VAR['GLOBALSEED'] = self.MPI_VAR['GLOBALSEED'] + ENV_SEED
         self.MPI_VAR['SEED'] = self.MPI_VAR['SEED'] + ENV_SEED
         self.sampling_rate = (1 / args.env.network.dt) * 1000
@@ -303,6 +305,12 @@ class NeuronEnv(gym.Env):
     #     self.step_count += 1
     #
     #     return state, reward, done, info
+
+    def close(self):
+        # gym>=0.10 no longer routes Env.close() to _close(); call it directly so gids/sections are
+        # released and a new environment can be created in the same process. Idempotent.
+        if getattr(self, 'network', None) is not None:
+            self._close()
 
     def _close(self):
         ##########################################################################
