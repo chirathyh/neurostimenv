@@ -13,6 +13,12 @@ Stimulation of Biological Neural Circuits</h1>
 
 **NeuroStimEnv** is a project to develop Reinforcement Learning (RL)-based transcranial stimulation treatment targeting different psychiatric and neurological disorders. Abnormal neural oscillation patterns are observed in these disorders. The framework allows integration of different neural circuits using the NEURON simulation engine and develop RL algorithms to modulate the target neural oscillations (brain waves) using brain stimulation.
 
+## Latest update
+
+**Closed-loop L23Net tACS in simulation time.** Each `OnlineNeuronEnv.step_online(action)` call advances one observation window and returns simulated EEG and spikes on rank zero. A controller can use that observation to choose the next stimulation action while membrane state, synapses, and pending network events carry over in the same NEURON simulation. The default online tACS model applies a sinusoidal uniform electric field, with amplitude in V/m at the modeled tissue.
+
+[Run the L23Net quick-start](#quick-start---l23net-tacs) · [Use the online API](docs/stimulation.md#apply-an-online-action) · [Read the changelog](CHANGELOG.md)
+
 <div align="center">
 <img src="img/neurostimenv2.png" alt="NeuroStimEnv" width="800"/>
 </div>
@@ -56,7 +62,7 @@ python -m experiments.examples.run_l23net_tacs
 mpiexec -n 2 python -m experiments.examples.run_l23net_tacs
 ```
 
-For new L23Net tACS simulations, `OnlineNeuronEnv` uses a sinusoidal **uniform electric field** with amplitude in V/m at the modeled tissue. The online `point_source_current` option uses a sinusoidal microscopic source current in mA. Existing `NeuronEnv` scripts retain the historical current-based and pulsed workflow for reproducing prior runs. See the [stimulation guide](docs/stimulation.md) for the configuration, action units, and example of updating stimulation between windows.
+The online `point_source_current` option uses a sinusoidal microscopic source current in mA. The historical pulsed workflows and public BallAndStick examples use `NeuronEnv`. See the [stimulation guide](docs/stimulation.md) for both models and their action units.
 
 <h4>Quick Start - Running Simulations</h4>
 
