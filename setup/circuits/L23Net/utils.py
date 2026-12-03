@@ -142,7 +142,10 @@ def load_circuit_params(args, MPI_VAR, local_state):
     return circuit_params, stimuli, cell_names, pop_args, syn_pos
 
 
-def generateSubPop(args, circuit_params, network, popsize, mname, popargs, Gou, Gtonic, GtonicApic, MPI_VAR, local_state):
+def generateSubPop(
+    args, circuit_params, network, popsize, mname, popargs, Gou, Gtonic,
+    GtonicApic, MPI_VAR, local_state, *, background=True,
+):
     RANK = MPI_VAR['RANK']
     SEED = MPI_VAR['SEED']
 
@@ -186,7 +189,8 @@ def generateSubPop(args, circuit_params, network, popsize, mname, popargs, Gou, 
         rseed = int(local_state.uniform()*SEED)
         biophys = 'h.biophys_' + mname + '(network.populations[\'' + mname + '\'].cells[' + str(cellind) + '].template)'
         exec(biophys)
-        h.createArtificialSyn(rseed,network.populations[mname].cells[cellind].template,Gou)
+        if background:
+            h.createArtificialSyn(rseed,network.populations[mname].cells[cellind].template,Gou)
         h.addTonicInhibition(network.populations[mname].cells[cellind].template,Gtonic,GtonicApic)
 
 
@@ -233,7 +237,12 @@ def addStimulus(args, network, circuit_params, stimuli, cell_names, MPI_VAR):
                     #                           )
 
 
-def setup_network(network, args, MPI_VAR):
+def setup_network(network, args, MPI_VAR, *, motif=None, background=True, legacy_stimuli=True):
+    """Build L23Net from its circuit parameters.
+
+    An explicit set of directed motif edges replaces the connection
+    probabilities for a debug circuit with one cell per type.
+    """
     RANK = MPI_VAR['RANK']
     SEED = MPI_VAR['SEED']
     COMM = MPI_VAR['COMM']
@@ -261,6 +270,13 @@ def setup_network(network, args, MPI_VAR):
 
     # setup args
     circuit_params, stimuli, cell_names, pop_args, syn_pos = load_circuit_params(args, MPI_VAR, local_state)
+    if motif is not None:
+        counts = circuit_params['SING_CELL_PARAM'].loc['cell_num', cell_names]
+        if not args.experiment.debug or not (counts == 1).all():
+            raise ValueError('An explicit L23Net motif requires one debug cell per type.')
+        motif = set(motif)
+        if any(pre not in cell_names or post not in cell_names or pre == post for pre, post in motif):
+            raise ValueError('Each motif edge must connect two distinct L23Net cell types.')
 
     # generate neural populations
     for cell_name in cell_names:
@@ -269,13 +285,15 @@ def setup_network(network, args, MPI_VAR):
                            cell_name,pop_args[cell_name[:3]],
                            circuit_params['SING_CELL_PARAM'].at['GOU', cell_name],
                            circuit_params['SING_CELL_PARAM'].at['drug_tonic', cell_name],
-                           circuit_params['SING_CELL_PARAM'].at['drug_apic_tonic', cell_name], MPI_VAR, local_state)
+                           circuit_params['SING_CELL_PARAM'].at['drug_apic_tonic', cell_name], MPI_VAR, local_state,
+                           background=background)
         else:
             generateSubPop(args, circuit_params, network, circuit_params['SING_CELL_PARAM'].at['cell_num', cell_name],
                            cell_name,pop_args[cell_name[:3]],
                            circuit_params['SING_CELL_PARAM'].at['GOU', cell_name],
                            circuit_params['SING_CELL_PARAM'].at['norm_tonic', cell_name],
-                           circuit_params['SING_CELL_PARAM'].at['apic_tonic', cell_name], MPI_VAR, local_state)
+                           circuit_params['SING_CELL_PARAM'].at['apic_tonic', cell_name], MPI_VAR, local_state,
+                           background=background)
 
     COMM.Barrier()
 
@@ -284,10 +302,14 @@ def setup_network(network, args, MPI_VAR):
     I_syn = neuron.h.ProbUDFsyn
     for i, pre in enumerate(network.population_names):
         for j, post in enumerate(network.population_names):
+            probability = (
+                circuit_params['conn_probs'].at[pre, post]
+                if motif is None else float((pre, post) in motif)
+            )
             connectivity = network.get_connectivity_rand(
                             pre=pre,
                             post=post,
-                            connprob=0 if no_connectivity else circuit_params["conn_probs"].at[pre, post])
+                            connprob=0 if no_connectivity else probability)
             (conncount, syncount) = network.connect(
                             pre=pre, post=post,
                             connectivity=connectivity,
@@ -305,7 +327,8 @@ def setup_network(network, args, MPI_VAR):
     print('Setting up neural populations took ', str((time.perf_counter() - tic_0)/60)[:5], 'minutes') if RANK==0 else None
     COMM.Barrier()
 
-    addStimulus(args, network, circuit_params, stimuli, cell_names, MPI_VAR)
+    if legacy_stimuli:
+        addStimulus(args, network, circuit_params, stimuli, cell_names, MPI_VAR)
     COMM.Barrier()
     #print('\n ####### not adding the stimulus ####### \n') if RANK == 0 else None
 

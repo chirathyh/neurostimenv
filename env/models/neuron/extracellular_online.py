@@ -468,6 +468,11 @@ class OnlineExtracellularController:
                 f"{current_time_ms} ms."
             )
 
+    def _write_segment_potentials(self, segments, values: np.ndarray) -> None:
+        """Write one uniform-field sample in the prepared segment order."""
+        for segment, value in zip(segments, values):
+            segment.e_extracellular = float(value)
+
     def set_time(self, time_ms: float) -> None:
         """Set the extracellular value for one fixed-step left boundary."""
         if self._active_time_ms.size == 0 or not (
@@ -516,5 +521,4 @@ class OnlineExtracellularController:
                 self._active_uniform_couplings
             ):
                 values = coupling_mV_per_v_per_m * field_value_v_per_m
-                for segment, value in zip(segments, values):
-                    segment.e_extracellular = float(value)
+                self._write_segment_potentials(segments, values)
