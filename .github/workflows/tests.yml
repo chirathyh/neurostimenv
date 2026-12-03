@@ -54,3 +54,5 @@ jobs:
           mpiexec --oversubscribe -n 2 python -m experiments.examples.run_l23net_tacs --parameterization point_source_current
       - name: Long-horizon fixed-step MPI regression
         run: mpiexec --oversubscribe -n 2 python tests/mpi_online_fixed_step_regression.py
+      - name: Legacy NeuronEnv two-rank determinism regression
+        run: mpiexec --oversubscribe -n 2 python tests/mpi_legacy_determinism_regression.py
