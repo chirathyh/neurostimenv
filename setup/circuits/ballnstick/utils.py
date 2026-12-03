@@ -15,6 +15,9 @@ from utils.utils import generate_spike_train
 
 def setup_network_ballnstick(network, args, MPI_VAR):
     GLOBALSEED = MPI_VAR['GLOBALSEED']
+    # seed numpy's global RNG before populations/connections are drawn (as L23Net's setup_network does),
+    # otherwise network geometry/connectivity depends on RNG state left by earlier code in the process.
+    np.random.seed(MPI_VAR['SEED'] + MPI_VAR['RANK'])
     OUTPUTPATH = 'example_network_stim_outputx'
 
     # class NetworkCell parameters:
