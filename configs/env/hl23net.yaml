@@ -4,6 +4,7 @@ simulation:
   duration: 55000  #ms
   obs_win_len: 300 #1000.0  #ms
   MDD: True  # healthy OR MDD
+  sst_inhibition_loss: 0.4  # fraction of SST inhibition lost when MDD=True (synaptic + tonic); 0.4 = original model
   DRUG: False  # add drugs
 
 # Settings for OnlineNeuronEnv. NeuronEnv continues to use the legacy ts settings.
