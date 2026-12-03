@@ -1,0 +1,56 @@
+name: Simulation tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    name: NEURON serial and MPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MAIN_PATH: ${{ github.workspace }}
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MPLBACKEND: Agg
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements/simulation.txt
+      - name: Install Open MPI and compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential openmpi-bin libopenmpi-dev
+      - name: Install simulator
+        run: |
+          python -m pip install -r requirements/simulation.txt
+          python -m pip check
+      - name: Compile L23Net mechanisms
+        run: |
+          build_dir="$RUNNER_TEMP/l23net-mechanisms"
+          mkdir -p "$build_dir"
+          cd "$build_dir"
+          nrnivmodl "$GITHUB_WORKSPACE/setup/circuits/L23Net/mod"
+          printf 'L23NET_MECHANISM_PATH=%s\n' "$build_dir" >> "$GITHUB_ENV"
+      - name: Unit tests and compatibility regressions
+        run: python -m unittest discover -s tests -v
+      - name: L23Net serial uniform-field smoke
+        run: python -m experiments.examples.run_l23net_tacs
+      - name: L23Net two-rank stimulation smokes
+        run: |
+          mpiexec --oversubscribe -n 2 python -m experiments.examples.run_l23net_tacs
+          mpiexec --oversubscribe -n 2 python -m experiments.examples.run_l23net_tacs --parameterization point_source_current
+      - name: Long-horizon fixed-step MPI regression
+        run: mpiexec --oversubscribe -n 2 python tests/mpi_online_fixed_step_regression.py

@@ -1,0 +1,15 @@
+# NEURON 8.2.3 command-line tools import pkg_resources.
+setuptools==80.9.0
+NEURON==8.2.3
+LFPy==2.3
+lfpykit==0.5.1
+h5py==3.11.0
+python-decouple==3.4
+mpi4py==4.1.1
+gym==0.9.4
+pandas==2.2.0
+xlrd==2.0.1
+numpy==1.26.3
+scipy==1.11.4
+tqdm==4.66.4
+hydra-core==1.3.2

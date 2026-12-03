@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "Please cite the NeuroStimEnv software version you used and the associated preprint when referencing the framework."
+type: software
+title: NeuroStimEnv
+authors:
+  - family-names: Hettiarachchi
+    given-names: Chirath
+    orcid: https://orcid.org/0000-0002-7702-0718
+repository-code: https://github.com/chirathyh/neurostimenv
+references:
+  - type: unpublished
+    title: Simulating closed-loop transcranial brain stimulation for reinforcement learning-based treatment discovery
+    authors:
+      - family-names: Hettiarachchi
+        given-names: Chirath
+      - family-names: Bailey
+        given-names: Neil
+      - family-names: Fitzgerald
+        given-names: Paul B.
+      - family-names: Suominen
+        given-names: Hanna
+    year: 2026
+    doi: 10.21203/rs.3.rs-7958165/v1

@@ -7,6 +7,7 @@
 Stimulation of Biological Neural Circuits</h1>
 
 ![license](https://img.shields.io/badge/License-MIT-yellow.svg)
+[![Simulation tests](https://github.com/chirathyh/neurostimenv/actions/workflows/tests.yml/badge.svg)](https://github.com/chirathyh/neurostimenv/actions/workflows/tests.yml)
 [![python_sup](https://img.shields.io/badge/python-3.10.12-black.svg?)](https://www.python.org/downloads/release/python-31012/)
 [![DOI](https://img.shields.io/badge/DOI-10.21203/rs.3.rs--7958165/v1-blue)](https://doi.org/10.21203/rs.3.rs-7958165/v1)
 
@@ -27,22 +28,35 @@ Example output:
 Using the project
 ---
 
-<h4>Installation</h4>
+### Installation
 
-* Create and activate a Python3.10.12 virtual environment. <br>
-* Clone the repository: <code>git clone git@github.com:chirathyh/neurostimenv.git</code>.<br>
-* Go to the project folder (neurostimenv): <code>cd neurostimenv</code>. <br> 
-* Install the required Python libraries <code>requirements.txt</code>. <br>
-* Create an environment file <code>.env</code> at the root of the project folder with <code>MAIN_PATH=path-to-this-project</code> (<code>echo "MAIN_PATH=$(pwd)">.env</code>).<br>
-* Compile and load NMODL (.mod) files, which define custom biophysical mechanisms like ion channels, synapses, and other membrane properties. Run command <code>nrnivmodl /path/to/modfiles</code> for the target neural circuit (e.g., <code>nrnivmodl /setup/circuits/L23Net/mod</code>).
----
+Use Python 3.10, Open MPI with its development headers, and a C/C++ toolchain. On Ubuntu the system packages are `build-essential`, `openmpi-bin`, and `libopenmpi-dev`.
 
-<h4>Prerequsites</h4>
+```bash
+git clone https://github.com/chirathyh/neurostimenv.git
+cd neurostimenv
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements/simulation.txt
+printf 'MAIN_PATH=%s\n' "$PWD" > .env
+```
 
-* The environment (i.e., biological neural circuit) is based on the gym framework. <br>
-* The neural environment is simulated using <code>NEURON==8.2.3</code> and <code>LFPy==2.3</code>. <br>
-* You can download different neural circuit models from ModelDB (https://modeldb.science/). <br>
-* The project uses the <code>SimNIBS==4.1.0</code> for obtaining parameters for the transcranial stimulation. <br>
+Use `requirements.txt` to install PyTorch for the RL examples. The framework uses NEURON 8.2.3 and LFPy 2.3. The SimNIBS examples use a separate SimNIBS 4.1 environment.
+
+### Quick Start - L23Net tACS
+
+Compile the L23Net mechanisms and run the short uniform-field example from the repository root.
+
+```bash
+export MAIN_PATH="$PWD"
+export L23NET_MECHANISM_PATH="$MAIN_PATH/.build/l23net"
+mkdir -p "$L23NET_MECHANISM_PATH"
+(cd "$L23NET_MECHANISM_PATH" && nrnivmodl "$MAIN_PATH/setup/circuits/L23Net/mod")
+python -m experiments.examples.run_l23net_tacs
+mpiexec -n 2 python -m experiments.examples.run_l23net_tacs
+```
+
+For new L23Net tACS simulations, `OnlineNeuronEnv` uses a sinusoidal **uniform electric field** with amplitude in V/m at the modeled tissue. The online `point_source_current` option uses a sinusoidal microscopic source current in mA. Existing `NeuronEnv` scripts retain the historical current-based and pulsed workflow for reproducing prior runs. See the [stimulation guide](docs/stimulation.md) for the configuration, action units, and example of updating stimulation between windows.
 
 <h4>Quick Start - Running Simulations</h4>
 
@@ -178,9 +192,12 @@ Currently integrated microcircuits (Environments)
 
 
 ### Citing
-```
+
+**Software repository**
+
+```bibtex
 @misc{neurostimenv,
-     author={NeuroStimEnv Team},
+     author={Chirath Hettiarachchi},
      title={NeuroStimEnv (2025)},
      year = {2025},
      publisher = {GitHub},
@@ -188,6 +205,22 @@ Currently integrated microcircuits (Environments)
      howpublished = {\url{https://github.com/chirathyh/neurostimenv}},
    }
 ```
+
+**Framework paper**
+
+```bibtex
+@misc{hettiarachchi2026neurostimenv,
+  author = {Hettiarachchi, Chirath and Bailey, Neil and Fitzgerald, Paul B. and Suominen, Hanna},
+  title = {Simulating closed-loop transcranial brain stimulation for reinforcement learning-based treatment discovery},
+  year = {2026},
+  publisher = {Research Square},
+  note = {Preprint},
+  doi = {10.21203/rs.3.rs-7958165/v1},
+  url = {https://doi.org/10.21203/rs.3.rs-7958165/v1}
+}
+```
+
+For reproducibility, cite the exact software release or commit alongside the paper. See [release and citation guidance](docs/releases.md) and [`CITATION.cff`](CITATION.cff).
 
 Reporting Issues, Feature Requests & Contributing to the project
 --

@@ -241,9 +241,19 @@ def setup_network(network, args, MPI_VAR):
     local_state = np.random.RandomState(SEED + RANK)
 
     tic_0 = time.perf_counter()  # script runtime calculation value
-    print('Mechanisms found: ', MAIN_PATH+'/setup/circuits/L23Net/mod/x86_64/special') if RANK==0 else None
+    mechanism_path = config(
+        'L23NET_MECHANISM_PATH',
+        default=MAIN_PATH+'/setup/circuits/L23Net/mod/',
+    )
+    if RANK == 0:
+        print('Loading mechanisms from: ', mechanism_path)
     neuron.h('forall delete_section()')
-    neuron.load_mechanisms(MAIN_PATH+'/setup/circuits/L23Net/mod/')
+    if not neuron.load_mechanisms(mechanism_path):
+        raise RuntimeError(
+            f'L23Net mechanisms were not found under {mechanism_path!r}. '
+            'Compile the mechanisms with nrnivmodl and set L23NET_MECHANISM_PATH '
+            'to the build directory if it differs from setup/circuits/L23Net/mod/.'
+        )
     h.load_file(MAIN_PATH+'/setup/circuits/L23Net/net_functions.hoc')
 
     no_connectivity = False

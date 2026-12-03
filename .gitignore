@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 results/
 .env
+/.venv/
+/.build/
 data/
 
 .idea
