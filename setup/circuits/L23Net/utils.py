@@ -14,10 +14,37 @@ from LFPy import Synapse
 from utils.utils import generate_spike_train
 
 
+DEFAULT_SST_INHIBITION_LOSS = 0.4
+
+
+def get_sst_inhibition_loss(simulation):
+    """Return env.simulation.sst_inhibition_loss (default 0.4), validated to a finite value in [0, 1].
+
+    Raises ValueError (not assert, which ``python -O`` removes): values above 1 would give negative
+    SST conductances, and non-finite values would propagate NaN/inf into the circuit tables.
+    """
+    getter = getattr(simulation, 'get', None)
+    if callable(getter):
+        raw = getter('sst_inhibition_loss', DEFAULT_SST_INHIBITION_LOSS)
+    else:
+        raw = getattr(simulation, 'sst_inhibition_loss', DEFAULT_SST_INHIBITION_LOSS)
+    if isinstance(raw, bool):
+        raise ValueError(f"env.simulation.sst_inhibition_loss must be a number in [0, 1]; got {raw!r}.")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"env.simulation.sst_inhibition_loss must be a number in [0, 1]; got {raw!r}.") from None
+    if not np.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise ValueError(f"env.simulation.sst_inhibition_loss must be a finite value in [0, 1]; got {raw!r}.")
+    return value
+
+
 def load_circuit_params(args, MPI_VAR, local_state):
     # MPI variables:
     COMM = MPI_VAR['COMM']
     RANK = MPI_VAR['RANK']
+    # validate before any work so an invalid setting fails fast on every rank (MDD or not)
+    sst_loss = get_sst_inhibition_loss(args.env.simulation)
 
     halfnorm_rv = st.halfnorm
     halfnorm_rv.random_state = local_state
@@ -114,19 +141,23 @@ def load_circuit_params(args, MPI_VAR, local_state):
         pop_args[names[i]] = {'radius': 250, 'loc': depths[i], 'scale': rangedepths[i]*4,'cap': rangedepths[i]}
 
     MDD = args.env.simulation.MDD
-    reduce_inhibition = 0.4
+    # Fraction of SST-mediated inhibition lost in the MDD circuit (default 0.4 = original model).
+    # Applied to BOTH synaptic inhibition (SST->X gmax) and tonic inhibition (PYR apical tonic,
+    # and the SST share of interneuron tonic). 0.0 reproduces the healthy circuit.
+    # Not calibrated to clinical severity; Guet-McCreight et al. (2024) explore 0-0.4.
+    reduce_inhibition = sst_loss
     # decrease PN GtonicApic and MN2PN weight by 40%
     if MDD:
         # synaptic reduction
         for pre in cell_names:
             for post in cell_names:
                 if 'SST' in pre:
-                    circuit_params["syn_params"][pre+post]["gmax"] = circuit_params["syn_cond"].at[pre, post]*0.6
+                    circuit_params["syn_params"][pre+post]["gmax"] = circuit_params["syn_cond"].at[pre, post]*(1.0 - sst_loss)
         # tonic reduction
         for post in cell_names:
             if 'PYR' in post:
-                circuit_params['SING_CELL_PARAM'].at['apic_tonic',post] = circuit_params['SING_CELL_PARAM'].at['apic_tonic', post]*0.6
-                circuit_params['SING_CELL_PARAM'].at["drug_apic_tonic",post] = circuit_params['SING_CELL_PARAM'].at["drug_apic_tonic", post]*0.6
+                circuit_params['SING_CELL_PARAM'].at['apic_tonic',post] = circuit_params['SING_CELL_PARAM'].at['apic_tonic', post]*(1.0 - sst_loss)
+                circuit_params['SING_CELL_PARAM'].at["drug_apic_tonic",post] = circuit_params['SING_CELL_PARAM'].at["drug_apic_tonic", post]*(1.0 - sst_loss)
             else:
                 sst = 0
                 total = 0
