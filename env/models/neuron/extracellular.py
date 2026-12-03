@@ -3,16 +3,18 @@ import numpy as np
 
 
 class ExtracellularModels:
-    def __init__(self, args):
+    def __init__(self, args, *, point_source_position_um=None):
         # During tACS a weak oscillating current (1-4 mA) is applied.
         # Handle the EEG and tACS stimulation related aspects.
         self.obs_win_len = args.env.simulation.obs_win_len
         self.stim_electrode = 0  # Electrode position, based on the provided EEG configuration.
         self.stim_type = args.env.ts.type
 
-        electrodeParameters=dict(x=np.array(args.env.network.position[0], dtype=float),  # µm
-                                 y=np.array(args.env.network.position[1], dtype=float),  # µm
-                                 z=np.array(args.env.network.position[2], dtype=float),  # µm
+        if point_source_position_um is None:
+            point_source_position_um = args.env.network.position
+        electrodeParameters=dict(x=np.array(point_source_position_um[0], dtype=float),  # µm
+                                 y=np.array(point_source_position_um[1], dtype=float),  # µm
+                                 z=np.array(point_source_position_um[2], dtype=float),  # µm
                                  N=np.array([[0., 0., 1.] for _ in range(1)]),
                                  r=args.env.ts.electrodeParameters.r,
                                  n=args.env.ts.electrodeParameters.n,
@@ -28,6 +30,10 @@ class ExtracellularModels:
 
     def get_probes(self):
         return [self.electrode, self.current_dipole_moment]
+
+    def get_online_probes(self):
+        """Return the dipole probe used for online EEG."""
+        return {"current_dipole_moment": self.current_dipole_moment}
 
     def set_pulse(self, network, _step, action):
         # AMPLITUTDE [0, 4] mA, FREQ = 1 - 20 Hz
