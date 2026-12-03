@@ -19,6 +19,10 @@ Stimulation of Biological Neural Circuits</h1>
 
 [Run the L23Net quick-start](#quick-start---l23net-tacs) · [Use the online API](docs/stimulation.md#apply-an-online-action) · [Read the changelog](CHANGELOG.md)
 
+## Try closed-loop control on a laptop
+
+Run a small MLP that learns from a simulated neuron or circuit, then replay its decisions and compare it with simple baselines. Start with the [one-cell BallAndStick tutorial](examples/ball_and_stick/) or see the same idea on a [four-cell L23Net circuit](examples/l23net_four_cell/). [Setup and examples](examples/)
+
 <div align="center">
 <img src="img/neurostimenv2.png" alt="NeuroStimEnv" width="800"/>
 </div>
@@ -47,7 +51,7 @@ python -m pip install -r requirements/simulation.txt
 printf 'MAIN_PATH=%s\n' "$PWD" > .env
 ```
 
-Use `requirements.txt` to install PyTorch for the RL examples. The framework uses NEURON 8.2.3 and LFPy 2.3. The SimNIBS examples use a separate SimNIBS 4.1 environment.
+Use `requirements.txt` to install PyTorch for the legacy RL scripts. The framework uses NEURON 8.2.3 and LFPy 2.3. The SimNIBS examples use a separate SimNIBS 4.1 environment.
 
 ### Quick Start - L23Net tACS
 
@@ -62,7 +66,7 @@ python -m experiments.examples.run_l23net_tacs
 mpiexec -n 2 python -m experiments.examples.run_l23net_tacs
 ```
 
-The online `point_source_current` option uses a sinusoidal microscopic source current in mA. The historical pulsed workflows and public BallAndStick examples use `NeuronEnv`. See the [stimulation guide](docs/stimulation.md) for both models and their action units.
+The online `point_source_current` option uses a sinusoidal microscopic source current in mA. The historical pulsed workflows and legacy BallAndStick scripts use `NeuronEnv`. See the [stimulation guide](docs/stimulation.md) for both models and their action units.
 
 <h4>Quick Start - Running Simulations</h4>
 
