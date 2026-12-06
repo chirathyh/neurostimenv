@@ -7,6 +7,8 @@ Can a small controller learn to steady a rhythm in a simulated neuron? In these 
 | [One BallAndStick neuron](ball_and_stick/) | The 10 Hz component of somatic membrane voltage | How feedback chooses a phase, when to apply sham, and why adding a weaker field helps |
 | [Four L23Net cortical cells](l23net_four_cell/) | The 10 Hz component of the circuit dipole along cortical depth | How the same controller uses a circuit-level measurement and how to replay the individual morphologies |
 
+[Human cortical field response](human_l5_field_response/) compares L2/3 and two published L5 pyramidal variants under matched sham and fixed fields. It also includes the L5 model installer and online network validation.
+
 Both examples run on one CPU process. The controller makes one choice per 800 ms of simulated time. It observes the first 300 ms with the field off, applies its action for 400 ms, and then gives the model 100 ms of field-free recovery. NEURON advances on a finer fixed time step throughout. The artificial network trains from its own measured rewards and is then frozen for matched comparisons on fresh disturbances.
 
 ## Set up from the repository root

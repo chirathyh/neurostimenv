@@ -27,6 +27,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from env.models.neuron.networkenv_online import (  # noqa: E402
     advance_one_fixed_step,
     canonical_fixed_step_boundary,
+    initialize_neuron_mpi,
 )
 
 
@@ -39,6 +40,7 @@ def main() -> None:
     comm = MPI.COMM_WORLD
     if comm.size < 2:
         raise SystemExit("Run this regression with at least two MPI processes.")
+    initialize_neuron_mpi(comm)
 
     duration_ms, expected_steps = canonical_fixed_step_boundary(
         args.duration_ms,

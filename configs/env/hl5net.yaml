@@ -1,0 +1,81 @@
+name: hl5net
+
+circuit:
+  variant: younger
+  model_path: null
+  population_sizes: null
+  motif: null
+  background: true
+  tonic_inhibition: true
+  recurrent: true
+  published_input: false
+  stimulus_seed: 1
+
+debug_n_neurons:
+  PYR: 1
+  SST: 1
+  PV: 1
+  VIP: 1
+
+simulation:
+  duration: 7000.0
+  obs_win_len: 250.0
+
+network:
+  dt: 0.025
+  tstart: 0.0
+  v_init: -80.0
+  celsius: 34.0
+  verbose: false
+  position: [0.0, 0.0, 77200.0]
+
+networkParameters:
+  dt: ${env.network.dt}
+  tstart: ${env.network.tstart}
+  tstop: ${env.simulation.duration}
+  v_init: ${env.network.v_init}
+  celsius: ${env.network.celsius}
+  OUTPUTPATH: ${experiment.dir}
+  verbose: ${env.network.verbose}
+
+ts:
+  apply: true
+  type: sin
+  point_source_position_um: [300.0, 0.0, -2250.0]
+  electrodeParameters:
+    r: 5.0
+    n: 50
+    sigma: 0.3
+    method: pointsource
+
+online:
+  waveform: sinusoidal
+  max_step_ms: 10.0
+  temperature_mode: configured
+  record_representative_state: false
+  representative_state_interval_ms: 1.0
+  reproducible_synapses: true
+  points_per_electrode: 5
+  field_model: inf
+  lfp_probe:
+    position_um: [0.0, 0.0, -2250.0]
+    sigma_s_per_m: 0.3
+    method: root_as_point
+  stimulation:
+    parameterization: uniform_field
+    field_direction: [0.0, 0.0, 1.0]
+    default_montage: cortical_depth
+    montages:
+      cortical_depth: [0.0, 0.0, 1.0]
+      cortical_depth_reversed: [0.0, 0.0, -1.0]
+      transverse_x: [1.0, 0.0, 0.0]
+      transverse_y: [0.0, 1.0, 0.0]
+
+# The source and conductivities are from the original L5 circuit_functions.py.
+eeg:
+  measure: true
+  source_position_um: [0.0, 0.0, 77200.0]
+  locations: [[0.0, 0.0, 90000.0]]
+  foursphereheadmodel:
+    radii: [79000.0, 80000.0, 85000.0, 90000.0]
+    sigmas: [0.47, 1.71, 0.02, 0.41]

@@ -11,6 +11,7 @@ from neuron import h
 import pandas as pd
 import LFPy
 from LFPy import Synapse
+from setup.circuits.mechanisms import load_cortical_mechanisms
 from utils.utils import generate_spike_train
 
 
@@ -281,19 +282,8 @@ def setup_network(network, args, MPI_VAR, *, motif=None, background=True, legacy
     local_state = np.random.RandomState(SEED + RANK)
 
     tic_0 = time.perf_counter()  # script runtime calculation value
-    mechanism_path = config(
-        'L23NET_MECHANISM_PATH',
-        default=MAIN_PATH+'/setup/circuits/L23Net/mod/',
-    )
-    if RANK == 0:
-        print('Loading mechanisms from: ', mechanism_path)
     neuron.h('forall delete_section()')
-    if not neuron.load_mechanisms(mechanism_path):
-        raise RuntimeError(
-            f'L23Net mechanisms were not found under {mechanism_path!r}. '
-            'Compile the mechanisms with nrnivmodl and set L23NET_MECHANISM_PATH '
-            'to the build directory if it differs from setup/circuits/L23Net/mod/.'
-        )
+    load_cortical_mechanisms()
     h.load_file(MAIN_PATH+'/setup/circuits/L23Net/net_functions.hoc')
 
     no_connectivity = False

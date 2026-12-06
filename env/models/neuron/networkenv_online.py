@@ -155,6 +155,19 @@ def hoc_vector_to_numpy(vector) -> np.ndarray:
     )
 
 
+def initialize_neuron_mpi(comm) -> None:
+    """Require NEURON's actual rank layout to match the online communicator."""
+    if comm.Get_size() == 1:
+        return
+    neuron.h.nrnmpi_init()
+    pc = neuron.h.ParallelContext()
+    if int(pc.nhost()) != comm.Get_size() or int(pc.id()) != comm.Get_rank():
+        raise RuntimeError(
+            "NEURON and mpi4py disagree on rank layout. Set MPI_LIB_NRN_PATH "
+            "to the MPI library used by mpi4py, then launch all ranks with its mpiexec."
+        )
+
+
 class OnlineNetworkEnv(NetworkEnv):
     """``NetworkEnv`` variant supporting control-window-level online stepping."""
 
@@ -198,6 +211,7 @@ class OnlineNetworkEnv(NetworkEnv):
         temperature_mode: str = "configured",
         record_representative_state: bool = False,
         representative_state_interval_ms: float | None = None,
+        record_population_dipoles: bool = False,
     ) -> None:
         """Initialise the network once without running the full episode.
 
@@ -275,6 +289,22 @@ class OnlineNetworkEnv(NetworkEnv):
                 raise RuntimeError(
                     "Probe transformations disagree on local segment count."
                 )
+
+        if record_population_dipoles:
+            if "current_dipole_moment" not in self._online_probe_names:
+                raise ValueError("Population dipoles require a current_dipole_moment probe.")
+            source = self._online_transforms[self._online_probe_names.index("current_dipole_moment")]
+            start = 0
+            for name in self.population_names:
+                cells = self.populations[name].cells or []
+                stop = start + sum(cell.totnsegs for cell in cells)
+                transform = np.zeros_like(source)
+                transform[:, start:stop] = source[:, start:stop]
+                self._online_probe_names.append(f"dipole_{name}")
+                self._online_transforms.append(transform)
+                start = stop
+            if start != expected_local_segments:
+                raise RuntimeError("Population dipoles do not cover the recorded segment geometry.")
 
         self._online_representative_sites = []
         if bool(record_representative_state):
@@ -432,7 +462,7 @@ class OnlineNetworkEnv(NetworkEnv):
         return None
 
     def _prepare_representative_sites(self) -> None:
-        """Select the globally lowest-GID E and I cell for optional auditing.
+        """Select the globally lowest-GID cell in each population.
 
         The sites are sampled manually inside the fixed-step loop.  This avoids
         attaching new ``Vector.record`` objects after ``finitialize()``, which
@@ -469,20 +499,22 @@ class OnlineNetworkEnv(NetworkEnv):
                     continue
                 soma = self._section_by_label(cell, "soma")
                 apic = self._section_by_label(cell, "apic")
-                if soma is None or apic is None:
+                dendrite = apic if apic is not None else self._section_by_label(cell, "dend")
+                if soma is None or dendrite is None:
                     raise RuntimeError(
                         f"Representative {population_name} cell {target_gid} "
-                        "does not expose soma and apic sections."
+                        "does not expose a soma and a dendrite."
                     )
                 soma_segment = soma(0.5)
-                apic_segment = apic(0.9)
+                dendrite_segment = dendrite(0.9 if apic is not None else 0.5)
                 self._online_representative_sites.append({
                     "population": str(population_name),
                     "gid": target_gid,
                     "soma_segment": soma_segment,
-                    "apic_segment": apic_segment,
+                    "dendrite_segment": dendrite_segment,
+                    "apical": apic is not None,
                     "soma_area_um2": float(soma_segment.area()),
-                    "apic_area_um2": float(apic_segment.area()),
+                    "dendrite_area_um2": float(dendrite_segment.area()),
                 })
                 break
 
@@ -497,25 +529,27 @@ class OnlineNetworkEnv(NetworkEnv):
 
     def _sample_representative_site(self, site: dict[str, Any]) -> dict[str, float]:
         soma = site["soma_segment"]
-        apic = site["apic_segment"]
+        dendrite = site["dendrite_segment"]
         soma_area = float(site["soma_area_um2"])
-        apic_area = float(site["apic_area_um2"])
+        dendrite_area = float(site["dendrite_area_um2"])
+        prefix = "apic" if site["apical"] else "dendrite"
+        voltage_key = "apic_distal_voltage_mV" if site["apical"] else "dendrite_voltage_mV"
         values = {
             "soma_voltage_mV": float(soma.v),
-            "apic_distal_voltage_mV": float(apic.v),
+            voltage_key: float(dendrite.v),
             "soma_total_membrane_current_nA": float(soma.i_membrane_),
-            "apic_total_membrane_current_nA": float(apic.i_membrane_),
+            f"{prefix}_total_membrane_current_nA": float(dendrite.i_membrane_),
             "soma_capacitive_current_nA": self._density_current_nA(
                 soma, "i_cap", soma_area
             ),
-            "apic_capacitive_current_nA": self._density_current_nA(
-                apic, "i_cap", apic_area
+            f"{prefix}_capacitive_current_nA": self._density_current_nA(
+                dendrite, "i_cap", dendrite_area
             ),
             "soma_passive_current_nA": self._density_current_nA(
                 soma, "i_pas", soma_area
             ),
-            "apic_passive_current_nA": self._density_current_nA(
-                apic, "i_pas", apic_area
+            f"{prefix}_passive_current_nA": self._density_current_nA(
+                dendrite, "i_pas", dendrite_area
             ),
             "soma_sodium_current_nA": self._density_current_nA(
                 soma, "ina", soma_area
