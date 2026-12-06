@@ -1,4 +1,4 @@
-# Stimulation in L23Net
+# Stimulation in human cortical circuits
 
 ## Choose the stimulation model
 
@@ -24,7 +24,7 @@ The example uses four cells and three consecutive 100 ms windows for baseline, s
 
 ## Apply an online action
 
-Construct an `OnlineNeuronEnv` with a resolved L23Net configuration, `env.ts.apply=true`, and the MPI variables shown in the [example](../experiments/examples/run_l23net_tacs.py). Call `step_online()` on every rank at each decision. Rank zero supplies the action and receives the observation. Non-root ranks can pass `None`.
+Construct an `OnlineNeuronEnv` with a resolved `env=hl23net` or `env=hl5net` configuration, `env.ts.apply=true`, and the MPI variables shown in the [L23Net example](../experiments/examples/run_l23net_tacs.py). Call `step_online()` on every rank at each decision. Rank zero supplies the action and receives the observation. Non-root ranks can pass `None`. [L5 model installation, variants and MPI setup](../examples/human_l5_field_response/)
 
 ```python
 baseline = environment.step_online(None, duration_ms=100.0)

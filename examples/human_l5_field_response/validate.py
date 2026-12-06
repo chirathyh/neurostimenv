@@ -103,7 +103,7 @@ def _one_model(model, settings, output):
                                onset_ms=onset, dt_ms=settings["fine_dt_ms"])
     complex_error = np.abs(coarse_phasor - fine_phasor)
     if not np.all(complex_error <= 0.15 + 0.05 * np.abs(fine_phasor)):
-        raise AssertionError(f"{model} failed the predeclared 10 Hz convergence tolerance: {complex_error}")
+        raise AssertionError(f"{model} failed the predeclared {frequency:g} Hz convergence tolerance: {complex_error}")
     summary["convergence"] = {
         site: {"native_gain_uV": float(abs(a)), "fine_gain_uV": float(abs(b)),
                "complex_error_uV": float(error)}

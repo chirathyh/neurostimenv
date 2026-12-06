@@ -81,6 +81,17 @@ class ExternalModelTests(unittest.TestCase):
             self.assertEqual(data["lfp_mV"].shape, (1, 80))
             self.assertEqual(data["eeg_v"].shape, (1, 80))
 
+    def test_configured_synapse_is_initialized_and_delivers_its_event(self):
+        from examples.human_l5_field_response.network import episode
+
+        settings = protocol()
+        sham, _ = episode("l5-younger", settings, [(8.0, None)])
+        active, _ = episode("l5-younger", settings, [(8.0, None)],
+                            synaptic_drive=(np.array([2.0]), 0.001))
+        before = sham["time_ms"] <= 2.0
+        np.testing.assert_array_equal(sham["dipole_nA_um"][:, before], active["dipole_nA_um"][:, before])
+        self.assertGreater(np.max(np.abs(sham["dipole_nA_um"] - active["dipole_nA_um"])), 0.01)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -64,7 +64,11 @@ def _seed_synaptic_release(network, seed: int) -> None:
 
 
 class OnlineNeuronEnv(gym.Env):
-    """A decision-window-level closed-loop environment backed by one NEURON run."""
+    """A decision-window-level closed-loop environment backed by one NEURON run.
+
+    An optional configure_network callback receives the built network on each
+    rank, before finitialize, to attach experiment-specific inputs.
+    """
 
     def __init__(self, args, MPI_VAR, ENV_SEED: int = 0, *, configure_network=None):
         self.args = args
