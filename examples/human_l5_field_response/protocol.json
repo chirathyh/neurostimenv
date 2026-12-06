@@ -1,0 +1,23 @@
+{
+  "models": ["l23", "l5-younger", "l5-older"],
+  "field_v_per_m": 0.2,
+  "reference_frequency_hz": 10,
+  "angles_deg": [0, 45, 90, 135, 180],
+  "frequencies_hz": [2, 5, 10, 20, 40, 80],
+  "amplitude_sweep_hz": [10, 40],
+  "amplitude_sweep_v_per_m": [0.1, 0.4],
+  "dt_ms": 0.025,
+  "fine_dt_ms": 0.0125,
+  "sample_ms": 0.25,
+  "settle_ms": 750.0,
+  "discard_min_ms": 300.0,
+  "discard_min_cycles": 3,
+  "analysis_cycles": 5,
+  "temperature_c": 34.0,
+  "network_seed": 61,
+  "network_duration_ms": 650.0,
+  "network_field_onset_ms": 250.0,
+  "network_input_delay_ms": 150.0,
+  "network_input_nA": 0.08,
+  "network_input_width_ms": 10.0
+}

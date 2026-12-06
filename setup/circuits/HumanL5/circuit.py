@@ -86,7 +86,9 @@ def isolated_pyramidal_cell(variant: str, *, dt: float, tstop: float, model_path
     model = prepare_model(model_path)
     name = POPULATIONS["PYR"]
     biophysics = _biophysics(model, name, variant)
-    cell = LFPy.TemplateCell(**_cell_arguments(model, name, dt=dt, tstop=tstop, v_init=-80.0))
+    arguments = _cell_arguments(model, name, dt=dt, tstop=tstop, v_init=-80.0)
+    arguments["delete_sections"] = True
+    cell = LFPy.TemplateCell(**arguments)
     cell.set_rotation(**ROTATIONS[name])
     biophysics(cell.template)
     return cell
