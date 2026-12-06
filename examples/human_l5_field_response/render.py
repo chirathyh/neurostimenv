@@ -12,25 +12,26 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FFMpegWriter
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
-from matplotlib.patches import FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, Rectangle
 import numpy as np
+
+from examples.ball_and_stick.render import (
+    BACKGROUND, BLUE, BRAND_TEAL, CORAL, GRID, INK, MEMBRANE_COLORS, MUTED, SURFACE,
+    TEAL, add_logo, style,
+)
 
 from .analysis import SITES, write_json
 
 
 MODELS = {
-    "l23": ("Human L2/3", "#167689"),
-    "l5-younger": ("Human L5 · younger", "#385eb1"),
-    "l5-older": ("Human L5 · older", "#b35130"),
+    "l23": ("Human L2/3", BLUE),
+    "l5-younger": ("Human L5 · younger", TEAL),
+    "l5-older": ("Human L5 · older", CORAL),
 }
 SITE_LABELS = ("Soma", "Proximal apical", "Distal apical", "Basal")
-BACKGROUND = "#101a27"
-LIGHT = "#f4f6fc"
-MUTED = "#b5c4d4"
-CYAN = "#75def4"
-AMBER = "#ffd188"
-POLARIZATION = LinearSegmentedColormap.from_list("polarization", ("#42cce7", "#647b91", "#ffb463"))
-CREDIT = "NeuroStimEnv | Human L5 models by Guet-McCreight et al. (2023)"
+GAIN_COLORS = LinearSegmentedColormap.from_list("polarization_gain", (GRID, BRAND_TEAL, TEAL))
+MORPHOLOGY_OUTLINE = "#96aebf"
+CREDIT = "Human L5 models by Guet-McCreight et al. (2023)"
 
 
 def _select(rows, model, frequency=10, amplitude=0.2, angle=None):
@@ -43,9 +44,16 @@ def _load(result, row, *keys):
         return {key: data[key] for key in keys}
 
 
+def _figure_heading(figure, title, subtitle, *, title_size=16):
+    figure.get_layout_engine().set(rect=(0.045, 0.04, 0.91, 0.765))
+    figure.text(0.055, 0.926, title, color=INK, fontsize=title_size, weight="bold", va="center")
+    figure.text(0.055, 0.861, subtitle, color=MUTED, fontsize=10.5, va="center")
+    add_logo(figure)
+
+
 def _save_figure(figure, output, name):
     for suffix in ("png", "pdf"):
-        figure.savefig(output / f"{name}.{suffix}", dpi=300, bbox_inches="tight")
+        figure.savefig(output / f"{name}.{suffix}", dpi=300)
     plt.close(figure)
 
 
@@ -66,13 +74,13 @@ def polarization_figure(result, output, records):
     grid = fig.add_gridspec(2, 3, height_ratios=[2.3, 1])
     axes = [fig.add_subplot(grid[0, i]) for i in range(3)]
     for axis, model, path, data in zip(axes, MODELS, projections, arrays):
-        collection = LineCollection(path, cmap="viridis", norm=norm, linewidths=0.65)
+        collection = LineCollection(path, cmap=GAIN_COLORS, norm=norm, linewidths=0.85)
         collection.set_array(np.abs(data["segment_phasor_uV"][data["line_indices"]]))
         axis.add_collection(collection)
         axis.set(xlim=(bounds[0][0], bounds[1][0]), ylim=(bounds[0][1], bounds[1][1]),
                  xlabel="x from soma (µm)", title=MODELS[model][0], aspect="equal")
         sites = data["xyz_um"][data["site_indices"]] - data["xyz_um"][data["site_indices"][0]]
-        axis.scatter(sites[:, 0], sites[:, 2], s=17, facecolors="white", edgecolors="#18222e", zorder=3)
+        axis.scatter(sites[:, 0], sites[:, 2], s=17, facecolors=SURFACE, edgecolors=INK, zorder=3)
     axes[0].set_ylabel("Depth axis from soma (µm)")
     fig.colorbar(collection, ax=axes, shrink=0.72, label="10 Hz polarization gain (µV)")
     bars = fig.add_subplot(grid[1, :])
@@ -84,7 +92,8 @@ def polarization_figure(result, output, records):
     bars.set(xticks=index, xticklabels=SITE_LABELS, ylabel="Polarization gain (µV)",
              ylim=(0, 1.23 * max(row["sites"]["distal_apical"]["gain_uV"] for row in rows)))
     bars.legend(frameon=False, ncols=3, loc="upper left")
-    fig.suptitle("The same 0.2 V/m, 10 Hz field polarizes different sites", fontsize=15, fontweight="bold")
+    _figure_heading(fig, "Same field, different polarization",
+                    "0.2 V/m peak · 10 Hz · anatomical +z · active minus matched sham")
     _save_figure(fig, output, "A_polarization")
 
 
@@ -104,9 +113,9 @@ def direction_figure(output, rows):
             gain = [row["sites"][site]["gain_uV"] for row in sampled]
             axis.plot(angles, gain, "o-", color=color, label=label)
         axis.grid(alpha=0.28)
-    fig.suptitle("Polarization rotates with the field", fontsize=15, fontweight="bold")
     axes[1].legend(loc="center left", bbox_to_anchor=(1.04, 0.5), frameon=False)
-    fig.supxlabel("Angle from the apical axis • rotation toward the projection of anatomical +x", fontsize=10)
+    _figure_heading(fig, "Polarization rotates with the field",
+                    "Field angle from the apical axis, rotated toward anatomical +x")
     _save_figure(fig, output, "B_direction")
 
 
@@ -128,7 +137,7 @@ def frequency_figures(output, records):
     axes[0, 0].set_ylabel("Polarization gain (µV)")
     axes[1, 0].set_ylabel("Phase lag (degrees, unwrapped)")
     axes[0, 1].legend(frameon=False, loc="upper right")
-    fig.suptitle("Frequency response under a shared 0.2 V/m field", fontsize=15, fontweight="bold")
+    _figure_heading(fig, "Frequency response", "Shared 0.2 V/m peak field in anatomical +z")
     _save_figure(fig, output, "C_frequency")
 
     fig, axes = plt.subplots(1, 2, figsize=(9.8, 4.2), layout="constrained")
@@ -145,8 +154,7 @@ def frequency_figures(output, records):
         axis.grid(alpha=0.22)
     axes[0].set_ylabel("Polarization gain (µV)")
     axes[1].legend(frameon=False)
-    fig.suptitle("Weak-field scaling at soma (circles) and distal apical sites (squares)",
-                 fontweight="bold", fontsize=13)
+    _figure_heading(fig, "Weak-field scaling", "Somatic response (circles) · distal apical response (squares)")
     _save_figure(fig, output, "C_amplitude")
 
 
@@ -157,10 +165,10 @@ def sag_figure(result, output):
             times = data["step_time_ms"] - 750.0
             clip = (times >= -100.0) & (times <= 1100.0)
             axis.plot(times[clip], data["step_soma_mV"][clip], label=label, color=color, lw=1.6)
-    axis.axvspan(0, 1000, color="#68778f", alpha=0.1, label="−400 pA, 1 s")
-    axis.set(xlabel="Time from step onset (ms)", ylabel="Somatic membrane potential (mV)",
-             title="Intrinsic current-step validation")
+    axis.axvspan(0, 1000, color=GRID, alpha=0.55, label="Current step")
+    axis.set(xlabel="Time from step onset (ms)", ylabel="Somatic membrane potential (mV)")
     axis.legend(frameon=False)
+    _figure_heading(fig, "Intrinsic current-step validation", "−400 pA somatic current step for 1 s")
     _save_figure(fig, output, "validation_sag")
 
 
@@ -178,7 +186,7 @@ def network_figure(result, output):
         mask = times >= 145
         active = data["active_dipole_nA_um"][2]
         sham = data["sham_dipole_nA_um"][2]
-        axes[0, column].plot(times[mask], sham[mask], "--", color="#68778f", lw=1, label="Sham")
+        axes[0, column].plot(times[mask], sham[mask], "--", color=MUTED, lw=1, label="Sham")
         axes[0, column].plot(times[mask], active[mask], color=color, lw=1, label="Active")
         axes[1, column].plot(times[mask], (active - sham)[mask], color=color, lw=1.25)
         lfp_change = (data["active_lfp_mV"] - data["sham_lfp_mV"])[0] * 1e6
@@ -186,13 +194,15 @@ def network_figure(result, output):
         axes[0, column].set_title(label)
         axes[2, column].set_xlabel("Simulation time (ms)")
     for axis in axes.flat:
-        axis.axvline(250, ls=":", color="#6c7380", lw=0.8)
+        axis.axvline(250, ls=":", color=MUTED, lw=0.8)
         axis.grid(alpha=0.18)
     axes[0, 0].set_ylabel("Depth dipole (nA·µm)")
     axes[1, 0].set_ylabel("Δ dipole (nA·µm)")
     axes[2, 0].set_ylabel("Δ local potential (nV)")
-    axes[0, 0].legend(frameon=False, fontsize=9)
-    fig.suptitle("Matched four-cell circuits under fixed stimulation", fontweight="bold", fontsize=15)
+    _figure_heading(fig, "Matched four-cell circuits", "0.2 V/m peak · 10 Hz · field starts at 250 ms")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.055, 0.806),
+               ncols=2, frameon=False, borderaxespad=0)
     _save_figure(fig, output, "D_network")
 
 
@@ -218,11 +228,10 @@ def browser_data(result, output, summary):
     })
 
 
-def _writer(fps):
+def _writer(fps, title="Same Electric Field, Different Neurons"):
     return FFMpegWriter(fps=fps, codec="libx264", bitrate=8500,
                         extra_args=["-pix_fmt", "yuv420p", "-threads", "2", "-movflags", "+faststart"],
-                        metadata={"title": "Same Electric Field, Different Neurons",
-                                  "comment": CREDIT})
+                        metadata={"title": title, "comment": f"NeuroStimEnv · {CREDIT}"})
 
 
 def _movie_inputs(result, records, scenes):
@@ -238,56 +247,76 @@ def _movie_inputs(result, records, scenes):
     return clips
 
 
-def movie(path, clips, *, dpi, frame_count=48, fps=24):
+def _movie_voltage_limit(clips):
+    peak = max(np.max(np.abs(data["cycle_delta_uV"])) for _, scene in clips for _, data in scene)
+    return np.ceil(peak / 10) * 10
+
+
+def movie(path, clips, *, dpi, frame_count=48, fps=24, limit_uV=None):
     arrays = [data for _, scene in clips for _, data in scene]
-    limit_uV = np.ceil(max(np.max(np.abs(data["cycle_delta_uV"])) for data in arrays) / 10) * 10
+    if limit_uV is None:
+        limit_uV = _movie_voltage_limit(clips)
     norm = Normalize(-limit_uV, limit_uV)
     coords = np.concatenate([_depth_projection(d["lines_um"], d["xyz_um"][d["site_indices"][0]])
                              .reshape(-1, 2) for d in arrays])
     low, high = coords.min(axis=0) - 55, coords.max(axis=0) + 55
     fig = plt.figure(figsize=(16, 9), facecolor=BACKGROUND)
-    fig.text(0.055, 0.944, "Same Electric Field, Different Neurons", color=LIGHT, fontsize=26, weight="bold")
-    fig.text(0.057, 0.902, "Measured polarization in reconstructed human cortical models",
+    add_logo(fig)
+    fig.text(0.055, 0.922, "Same Electric Field, Different Neurons", color=INK, fontsize=26, weight="bold")
+    fig.text(0.055, 0.874, "Measured polarization in reconstructed human cortical models",
              color=MUTED, fontsize=13)
-    subtitle = fig.text(0.056, 0.854, "", color=CYAN, fontsize=14, weight="bold")
+    banner = fig.add_axes([0.055, 0.802, 0.89, 0.056])
+    banner.set_axis_off()
+    banner.add_patch(Rectangle((0, 0), 1, 1, transform=banner.transAxes, color=SURFACE, linewidth=0))
+    subtitle = banner.text(0.019, 0.49, "", color=TEAL, fontsize=12, weight="bold", va="center")
+    banner.text(0.71, 0.49, "Field cycle", color=MUTED, fontsize=10, va="center")
+    waveform = fig.add_axes([0.76, 0.815, 0.158, 0.029])
+    waveform.set_axis_off()
+    waveform.set_xlim(0, 1)
+    waveform.axhline(0, color=GRID, lw=0.8)
+    field_line, = waveform.plot([], [], color=TEAL, lw=1.45)
+    field_cursor = waveform.axvline(0, color=MUTED, lw=0.85)
     panels = []
-    for index, (model, (label, _)) in enumerate(MODELS.items()):
+    for index, (label, model_color) in enumerate(MODELS.values()):
         left = 0.056 + index * 0.318
-        fig.text(left, 0.792, label, color=LIGHT, fontsize=17, weight="bold")
-        morph = fig.add_axes([left, 0.37, 0.26, 0.405], facecolor=BACKGROUND)
+        fig.text(left, 0.772, label, color=model_color, fontsize=16.5, weight="bold")
+        morph = fig.add_axes([left, 0.368, 0.26, 0.392], facecolor=BACKGROUND)
         morph.set(xlim=(low[0], high[0]), ylim=(low[1], high[1]), aspect="equal")
         morph.axis("off")
-        lines = LineCollection([], cmap=POLARIZATION, norm=norm, linewidths=1.00)
+        outline = LineCollection([], colors=MORPHOLOGY_OUTLINE, linewidths=1.65)
+        lines = LineCollection([], cmap=MEMBRANE_COLORS, norm=norm, linewidths=1.10)
+        morph.add_collection(outline)
         morph.add_collection(lines)
-        sites = morph.scatter([np.nan, np.nan], [np.nan, np.nan], s=19,
-                              edgecolors=LIGHT, facecolors=[CYAN, AMBER], zorder=3)
+        sites = morph.scatter([np.nan, np.nan], [np.nan, np.nan], s=27,
+                              edgecolors=SURFACE, facecolors=[BLUE, TEAL], zorder=3)
         length = 250
         morph.plot([low[0] + 25, low[0] + 25 + length], [low[1] + 50] * 2, color=MUTED, lw=1.3)
         morph.text(low[0] + 25, low[1] + 75, "250 µm", color=MUTED, fontsize=8)
         center = low + np.array([0.86, 0.70]) * (high - low)
-        arrow = FancyArrowPatch(center, center + [0, 150], color=LIGHT, arrowstyle="-|>", mutation_scale=13)
+        arrow = FancyArrowPatch(center, center + [0, 150], color=TEAL, arrowstyle="-|>", mutation_scale=13)
         morph.add_patch(arrow)
-        morph.text(0.86, 0.55, "E", color=LIGHT, fontsize=11, transform=morph.transAxes, ha="center")
+        morph.text(0.86, 0.55, "E", color=TEAL, fontsize=11, transform=morph.transAxes, ha="center")
 
-        trace = fig.add_axes([left + 0.014, 0.185, 0.233, 0.15], facecolor="#172536")
+        trace = fig.add_axes([left + 0.014, 0.185, 0.233, 0.15], facecolor=SURFACE)
         trace.set(xlim=(0, 1), ylim=(-limit_uV, limit_uV), xticks=[0, 0.5, 1],
                   xticklabels=["0", "½", "1"], yticks=[-limit_uV, 0, limit_uV])
         trace.tick_params(colors=MUTED, labelsize=8, length=0)
-        for spine in trace.spines.values():
-            spine.set_color("#334658")
-        trace.axhline(0, color="#425569", lw=0.8)
-        trace.set_title("Δ membrane voltage (µV) • one field cycle", color=MUTED, fontsize=9)
-        soma, = trace.plot([], [], color=CYAN, lw=1.5)
-        distal, = trace.plot([], [], color=AMBER, lw=1.5)
-        cursor = trace.axvline(0, color=LIGHT, alpha=0.82, lw=0.9)
-        soma_text = fig.text(left + 0.022, 0.14, "", color=CYAN, fontsize=11)
-        distal_text = fig.text(left + 0.135, 0.14, "", color=AMBER, fontsize=11)
-        panels.append((lines, sites, arrow, soma, distal, cursor, soma_text, distal_text, center))
+        trace.grid(axis="y", alpha=0.55)
+        trace.set_title("Δ membrane voltage (µV) · one field cycle", color=MUTED, fontsize=9)
+        soma, = trace.plot([], [], color=BLUE, lw=1.55)
+        distal, = trace.plot([], [], color=TEAL, lw=1.55)
+        cursor = trace.axvline(0, color=MUTED, alpha=0.65, lw=0.9)
+        soma_text = fig.text(left + 0.022, 0.14, "", color=BLUE, fontsize=11)
+        distal_text = fig.text(left + 0.135, 0.14, "", color=TEAL, fontsize=11)
+        panels.append((outline, lines, sites, arrow, soma, distal, cursor, soma_text, distal_text, center))
 
-    colorbar = fig.colorbar(plt.cm.ScalarMappable(norm, POLARIZATION), cax=fig.add_axes([0.28, 0.080, 0.44, 0.015]),
-                            orientation="horizontal", ticks=[-limit_uV, 0, limit_uV])
+    colorbar = fig.colorbar(
+        plt.cm.ScalarMappable(norm, MEMBRANE_COLORS), cax=fig.add_axes([0.28, 0.080, 0.44, 0.015]),
+        orientation="horizontal", ticks=[-limit_uV, 0, limit_uV],
+    )
+    colorbar.outline.set_edgecolor(GRID)
     colorbar.ax.tick_params(colors=MUTED, labelsize=8, length=2)
-    colorbar.set_label("Active minus matched sham (µV) • shared scale", color=MUTED, fontsize=9)
+    colorbar.set_label("Active minus matched sham (µV) · shared scale", color=MUTED, fontsize=9)
     fig.text(0.056, 0.023, CREDIT, color=MUTED, fontsize=9)
     fig.text(0.944, 0.023, "x–z projection · measured steady cycles", color=MUTED, ha="right", fontsize=9)
     with _writer(fps).saving(fig, str(path), dpi=dpi) as writer:
@@ -296,21 +325,27 @@ def movie(path, clips, *, dpi, frame_count=48, fps=24):
             amplitude = scene[0][0]["amplitude_v_per_m"]
             slow = frame_count / fps * frequency
             subtitle.set_text(
-                f"{label}  ·  {frequency:g} Hz  ·  {amplitude:g} V/m peak  ·  {slow:g}× slower than simulation"
+                f"{label}  ·  {frequency:g} Hz  ·  {amplitude:g} V/m peak  ·  {slow:g}× slowed"
             )
+            waveform.set_ylim(-1.15 * amplitude, 1.15 * amplitude)
+            field = scene[0][1]["cycle_field_v_per_m"]
+            field_line.set_data(np.linspace(0.0, 1.0, len(field) + 1), np.r_[field, field[0]])
             for panel, (_, data) in zip(panels, scene):
-                lines, sites, _, soma, distal, *_ = panel
+                outline, lines, sites, _, soma, distal, *_ = panel
                 center = data["xyz_um"][data["site_indices"][0]]
                 sites.set_offsets((data["xyz_um"][data["site_indices"][[0, 2]]] - center)[:, [0, 2]])
-                lines.set_segments(_depth_projection(data["lines_um"], center))
+                paths = _depth_projection(data["lines_um"], center)
+                outline.set_segments(paths)
+                lines.set_segments(paths)
                 voltage = data["cycle_delta_uV"][data["site_indices"][[0, 2]]]
                 phase = np.arange(voltage.shape[1] + 1) / voltage.shape[1]
                 soma.set_data(phase, np.r_[voltage[0], voltage[0, 0]])
                 distal.set_data(phase, np.r_[voltage[1], voltage[1, 0]])
             for frame in range(frame_count):
                 phase = frame / frame_count
+                field_cursor.set_xdata([phase, phase])
                 for panel, (row, data) in zip(panels, scene):
-                    lines, _, arrow, _, _, cursor, soma_text, distal_text, center = panel
+                    _, lines, _, arrow, _, _, cursor, soma_text, distal_text, center = panel
                     sampled = int(phase * data["cycle_delta_uV"].shape[1])
                     delta = data["cycle_delta_uV"][:, sampled]
                     lines.set_array(delta[data["line_indices"]])
@@ -336,20 +371,30 @@ def network_movie(result, path):
                      color=color, label=label, lw=1.5)
     cursors = []
     for axis in axes:
-        axis.axvline(250, ls=":", color="#565c68", label="Field onset")
-        axis.grid(alpha=0.2)
-        cursors.append(axis.axvline(150, color="#151d27", lw=1.0))
+        axis.axvline(250, ls=":", color=MUTED, label="Field onset")
+        axis.grid(alpha=0.55)
+        cursors.append(axis.axvline(150, color=INK, lw=1.0))
     axes[0].set(ylabel="Δ depth dipole (nA·µm)", xlim=(150, 650))
     axes[1].set(ylabel="Δ local potential (nV)", xlabel="Simulation time (ms)")
-    axes[0].legend(frameon=False, ncols=4, loc="upper left", fontsize=10)
-    fig.suptitle("Four-cell circuits under the same field\nActive minus matched sham · 12× slowed",
-                 fontsize=18, weight="bold")
-    with _writer(24).saving(fig, str(path), dpi=100) as writer:
+    title = "Four-cell circuits under the same field"
+    _figure_heading(fig, title, "Active minus matched sham · 0.2 V/m peak · 10 Hz · 12× slowed", title_size=20)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.055, 0.806),
+               ncols=4, frameon=False, borderaxespad=0)
+    with _writer(24, title).saving(fig, str(path), dpi=100) as writer:
         for instant in np.linspace(150, 650, 144, endpoint=False):
             for cursor in cursors:
                 cursor.set_xdata([instant, instant])
             writer.grab_frame()
     plt.close(fig)
+
+
+def _gif_preview(video, output, *, seconds):
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-t", str(seconds), "-i", str(video),
+        "-vf", "fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
+        "-loop", "0", str(output),
+    ], check=True)
 
 
 def main():
@@ -364,8 +409,8 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     summary = json.loads((result / "isolated_summary.json").read_text())
     records = summary["conditions"]
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "pdf.fonttype": 42,
-                        "axes.spines.top": False, "axes.spines.right": False})
+    style()
+    plt.rcParams["pdf.fonttype"] = 42
     polarization_figure(result, output, records)
     direction_figure(output, records)
     frequency_figures(output, records)
@@ -379,16 +424,16 @@ def main():
         direction = [(f"Field angle {angle}° from apical axis", 10, angle) for angle in (0, 45, 90, 135, 180)]
         frequencies = [("Shared anatomical +z", frequency, None) for frequency in (2, 40, 80)]
         full = output / "same_field_different_neurons.mp4"
-        movie(full, _movie_inputs(result, records, [shared, *direction, *frequencies]), dpi=120)
-        movie(output / "same_field_short.mp4", _movie_inputs(result, records, [shared, direction[2], frequencies[1]]),
-              dpi=80)
-        subprocess.run([
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-t", "4", "-i", str(full),
-            "-vf", "fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse",
-            "-loop", "0", str(output / "same_field_preview.gif"),
-        ], check=True)
+        full_scenes = _movie_inputs(result, records, [shared, *direction, *frequencies])
+        short_scenes = _movie_inputs(result, records, [shared, direction[2], frequencies[1]])
+        limit_uV = _movie_voltage_limit(full_scenes)
+        movie(full, full_scenes, dpi=120, limit_uV=limit_uV)
+        movie(output / "same_field_short.mp4", short_scenes, dpi=80, limit_uV=limit_uV)
+        _gif_preview(full, output / "same_field_preview.gif", seconds=4)
         if options.network_movie and has_network:
-            network_movie(result, output / "four_cell_network_response.mp4")
+            network = output / "four_cell_network_response.mp4"
+            network_movie(result, network)
+            _gif_preview(network, output / "four_cell_network_preview.gif", seconds=6)
     print(f"Wrote figures and data to {output}")
 
 

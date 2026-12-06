@@ -83,14 +83,14 @@ python -m examples.human_l5_field_response.render --results "$result" --network-
 python -m unittest discover -s tests -v
 ```
 
-`--figures-only` skips the FFmpeg exports. The renderer uses the complete default scientific grid. The movies show measured steady-cycle samples. The morphology y dimension is projected out, all cells share the same physical scale, and each frame uses a common signed µV color scale. The displayed playback factor changes with frequency. The social clip uses a subset of the measured conditions. The browser JSON includes the model, field vector, magnitude, frequency, anatomical sites, measured cycle samples and source NPZ reference.
+`--figures-only` skips the FFmpeg exports. The renderer uses the complete default scientific grid and shares the light palette and NeuroStimEnv wordmark with the BallAndStick and four-cell L23Net examples. The movies show measured steady-cycle samples. The morphology y dimension is projected out, all cells share the same physical scale, and the full and short movies share a signed µV color scale. The displayed playback factor changes with frequency. The social clip uses a subset of the measured conditions. The browser JSON includes the model, field vector, magnitude, frequency, anatomical sites, measured cycle samples and source NPZ reference.
 
 | Location under the result directory | Contents |
 | --- | --- |
-| `validation/`| Mechanism hashes, direct-reference and convergence checks, online consistency reports and smoke summaries |
-| `raw/`| Shared sham traces, geometry, measured data by condition, and full segment currents for A |
-| `network/`| Matched time series, local potentials, EEG, dipoles, representative voltages, spikes and metrics |
+| `validation/` | Mechanism hashes, direct-reference and convergence checks, online consistency reports and smoke summaries |
+| `raw/` | Shared sham traces, geometry, measured data by condition, and full segment currents for A |
+| `network/` | Matched time series, local potentials, EEG, dipoles, representative voltages, spikes and metrics |
 | `isolated_summary.json` | Protocol, per-site gains and phases, directional fits and provenance across A–C |
-| `deliverables/`| PNG and PDF panels, high-quality MP4, short MP4, preview GIF, browser JSON and optional network MP4 |
+| `deliverables/` | PNG and PDF panels, high-quality MP4, short MP4, preview GIF, browser JSON and optional network MP4 and GIF |
 
 Publishable descriptions should refer to the named model variants and their measured simulation responses. The shared L5 morphology helps isolate the effect of differing model parameters as a group. Attributing a response to a particular channel would require a controlled parameter intervention or ablation. The four-cell results describe an explicit small-circuit motif under fixed input and field.
