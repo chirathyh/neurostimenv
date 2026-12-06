@@ -1,7 +1,6 @@
 """True step-wise closed-loop NeuroStimEnv environment.
 
-The ``hl23net`` circuit can be advanced window by window with this API. The
-historical environment remains available through ``env.models.neuron.env.NeuronEnv``.
+The human L2/3 and L5 circuits share the same action and observation path.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ from typing import Any, Mapping, Sequence
 import gym
 import neuron
 import numpy as np
+from LFPy import RecExtElectrode
 from lfpykit.eegmegcalc import FourSphereVolumeConductor
 
 from env.eeg import features
@@ -26,7 +26,40 @@ from env.models.neuron.stimulation import (
     make_sinusoidal_electric_field,
     make_sinusoidal_stimulation,
 )
+from setup.circuits.HumanL5.circuit import setup_network as setup_network_l5
 from setup.circuits.L23Net.utils import setup_network as setup_network_l23net
+
+
+def _build_l23net(network, args, mpi):
+    options = args.env.get("circuit", {})
+    motif = options.get("motif")
+    setup_network_l23net(
+        network, args, mpi,
+        motif=None if motif is None else [(f"HL23{pre}", f"HL23{post}") for pre, post in motif],
+        background=bool(options.get("background", True)),
+        legacy_stimuli=bool(options.get("published_input", True)),
+    )
+
+
+CIRCUIT_BUILDERS = {"hl23net": _build_l23net, "hl5net": setup_network_l5}
+
+
+def _seed_synaptic_release(network, seed: int) -> None:
+    """Bind independent exponential streams to actual LFPy synaptic targets."""
+    for population in network.populations.values():
+        for gid, cell in zip(population.gids, population.cells):
+            rngs = []
+            recurrent = cell.netconsynapses
+            external = getattr(cell, "_hoc_synlist", ())
+            for index, synapse in enumerate((*recurrent, *external)):
+                if hasattr(synapse, "setRNG"):
+                    rng = neuron.h.Random()
+                    rng.Random123(seed, int(gid), index)
+                    rng.negexp(1.0)
+                    synapse.setRNG(rng)
+                    rngs.append(rng)
+            # The MOD POINTER does not keep the Random object alive.
+            cell._online_release_rngs = rngs
 
 
 class OnlineNeuronEnv(gym.Env):
@@ -56,16 +89,18 @@ class OnlineNeuronEnv(gym.Env):
 
     def _build(self) -> None:
         circuit_name = str(self.args.env.name)
-        if circuit_name != "hl23net":
-            raise ValueError(
-                "OnlineNeuronEnv requires env=hl23net; "
-                f"received env={circuit_name!r}."
-            )
+        builder = CIRCUIT_BUILDERS.get(circuit_name)
+        if builder is None:
+            available = ", ".join(sorted(CIRCUIT_BUILDERS))
+            raise ValueError(f"Unknown online circuit {circuit_name!r}. Available: {available}.")
         if not bool(self.args.env.eeg.measure):
             raise ValueError("OnlineNeuronEnv currently requires env.eeg.measure=true.")
 
+        online_cfg = self.args.env.get("online", {})
         self.network = OnlineNetworkEnv(**self.args.env.networkParameters)
-        setup_network_l23net(self.network, self.args, self.MPI_VAR)
+        builder(self.network, self.args, self.MPI_VAR)
+        if online_cfg.get("reproducible_synapses", False):
+            _seed_synaptic_release(self.network, int(self.MPI_VAR["SEED"]))
 
         self.four_sphere_top = FourSphereVolumeConductor(
             np.asarray(self.args.env.eeg.locations, dtype=np.float64),
@@ -80,8 +115,14 @@ class OnlineNeuronEnv(gym.Env):
         )
         self.extracellular_models = self.extracellular.get_probes()
         self.online_recording_probes = self.extracellular.get_online_probes()
+        lfp = online_cfg.get("lfp_probe")
+        if lfp is not None:
+            x, y, z = lfp.position_um
+            self.online_recording_probes["local_field_potential"] = RecExtElectrode(
+                cell=None, x=np.array([x]), y=np.array([y]), z=np.array([z]),
+                sigma=float(lfp.sigma_s_per_m), method=str(lfp.method),
+            )
 
-        online_cfg = self.args.env.get("online", {})
         waveform_name = str(online_cfg.get("waveform", "sinusoidal"))
         if waveform_name != "sinusoidal":
             raise ValueError(
@@ -447,15 +488,14 @@ class OnlineNeuronEnv(gym.Env):
         if result is None:
             raise RuntimeError("Rank 0 did not receive an online simulation result.")
 
-        # Only CurrentDipoleMoment is evaluated by the online recording path.
-        # Its units are nA*um, and the four-sphere helper returns mV, matching
-        # the legacy path.
+        # LFPy dipole components are in nA µm. The four-sphere helper returns mV.
         raw_dipole_moment = result["probe_data_by_name"][
             "current_dipole_moment"
         ]
+        source_um = self.args.env.eeg.get("source_position_um", self.args.env.network.position)
         eeg_mV = self.four_sphere_top.get_dipole_potential(
             raw_dipole_moment,
-            np.asarray(self.args.env.network.position, dtype=np.float64),
+            np.asarray(source_um, dtype=np.float64),
         )
         eeg_v = np.asarray(eeg_mV, dtype=np.float64) * 1e-3
 
@@ -539,10 +579,11 @@ class OnlineNeuronEnv(gym.Env):
                 "done": stop_step >= episode_stop_step,
             }
         )
-        # Retain the historical probe slot for older analysis scripts without
-        # computing the unused RecExtElectrode transform. Both references point
-        # to the same dipole array and therefore add no trace-data copy.
-        result["probe_data"] = [None, raw_dipole_moment]
+        # The historical first slot remains None unless a local probe is configured.
+        lfp_mV = result["probe_data_by_name"].get("local_field_potential")
+        if lfp_mV is not None:
+            result["lfp_mV"] = lfp_mV
+        result["probe_data"] = [lfp_mV, raw_dipole_moment]
         return result
 
     def analysis_rollout_online(
