@@ -20,6 +20,7 @@ from env.models.neuron.extracellular_online import OnlineExtracellularController
 from env.models.neuron.networkenv_online import (
     OnlineNetworkEnv,
     canonical_fixed_step_boundary,
+    initialize_neuron_mpi,
 )
 from env.models.neuron.stimulation import (
     apply_raised_cosine_block_envelope,
@@ -72,6 +73,7 @@ class OnlineNeuronEnv(gym.Env):
         self.MPI_VAR["SEED"] += int(ENV_SEED)
         self.rank = int(self.MPI_VAR["RANK"])
         self.comm = self.MPI_VAR["COMM"]
+        initialize_neuron_mpi(self.comm)
         self.sampling_rate = (1.0 / float(args.env.network.dt)) * 1000.0
         self.phase_rad = 0.0
         self.step_count = 0
@@ -185,6 +187,7 @@ class OnlineNeuronEnv(gym.Env):
             representative_state_interval_ms=float(
                 online_cfg.get("representative_state_interval_ms", 1.0)
             ),
+            record_population_dipoles=bool(online_cfg.get("record_population_dipoles", False)),
         )
 
     def _parse_action(
