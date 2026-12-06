@@ -6,6 +6,7 @@ import resource
 from tempfile import TemporaryDirectory
 import time
 
+from LFPy import Synapse
 from mpi4py import MPI
 from neuron import h
 import numpy as np
@@ -59,29 +60,37 @@ def configuration(model, settings, temp, duration_ms, *, profile, background, po
 
 
 def episode(model, settings, windows, *, background=False, profile="four", input_spec=None,
-            point_source=False, dt_override=None):
+            point_source=False, synaptic_drive=None):
     world = MPI.COMM_WORLD
     seed = settings["network_seed"]
     duration = sum(span for span, _ in windows)
     mpi = {"COMM": world, "SIZE": world.size, "RANK": world.rank, "GLOBALSEED": seed, "SEED": seed * 10_000}
-    settings = settings if dt_override is None else {**settings, "dt_ms": dt_override}
+    stimuli = []
+
+    def configure_network(network):
+        name = POPULATIONS["PYR"] if model.startswith("l5-") else "HL23PYR"
+        for cell in network.populations[name].cells:
+            if input_spec is not None:
+                soma = network._section_by_label(cell, "soma")
+                for delay, width, amplitude in input_spec:
+                    clamp = h.IClamp(soma(0.5))
+                    clamp.delay, clamp.dur, clamp.amp = delay, width, amplitude
+                    stimuli.append(clamp)
+            if synaptic_drive is not None:
+                times, conductance = synaptic_drive
+                index = int(cell.get_idx(section="soma")[0])
+                synapse = Synapse(cell, idx=index, syntype="Exp2Syn", tau1=0.3, tau2=3.0,
+                                  e=0.0, weight=conductance, record_current=False)
+                synapse.set_spike_times(times)
+                stimuli.append(synapse)
+
     start = time.perf_counter()
     with TemporaryDirectory(prefix="neurostimenv-network-") as temp:
         config, counts = configuration(model, settings, temp, duration, profile=profile,
                                        background=background, point_source=point_source)
-        env = OnlineNeuronEnv(config, mpi)
+        env = OnlineNeuronEnv(config, mpi, configure_network=configure_network)
         try:
             build_seconds = time.perf_counter() - start
-            input_clamps = []
-            if input_spec is not None:
-                name = POPULATIONS["PYR"] if model.startswith("l5-") else "HL23PYR"
-                pyramids = env.network.populations[name]
-                for cell in pyramids.cells:
-                    soma = env.network._section_by_label(cell, "soma")
-                    for delay, width, amplitude in input_spec:
-                        clamp = h.IClamp(soma(0.5))
-                        clamp.delay, clamp.dur, clamp.amp = delay, width, amplitude
-                        input_clamps.append(clamp)
             results = [env.step_online(action, duration_ms=span) for span, action in windows]
             local_rng_count = sum(len(cell._online_release_rngs)
                                   for population in env.network.populations.values() for cell in population.cells)
@@ -161,17 +170,26 @@ def validate_online(model, settings, output):
     print(f"{model} online validation passed on {MPI.COMM_WORLD.size} MPI rank(s)")
 
 
-def experiment(model, settings, output):
+def experiment(model, settings, output, *, drive, synaptic_weight_uS):
     total = settings["network_duration_ms"]
     onset = settings["network_field_onset_ms"]
     frequency = settings["reference_frequency_hz"]
     strength = settings["field_v_per_m"]
     field = {"ac_amplitude_v_per_m": strength, "frequency_hz": frequency}
-    stimulus = [(float(delay), settings["network_input_width_ms"], settings["network_input_nA"])
-                for delay in np.arange(settings["network_input_delay_ms"], total, 1000 / frequency)]
+    times = np.arange(settings["network_input_delay_ms"], total, 1000 / frequency)
+    if drive == "synaptic":
+        stimulus = {"type": "Exp2Syn", "target": "pyramidal soma", "times_ms": times.tolist(),
+                    "conductance_uS": synaptic_weight_uS, "rise_ms": 0.3, "decay_ms": 3.0,
+                    "reversal_mV": 0.0}
+        input_options = {"synaptic_drive": (times, synaptic_weight_uS)}
+    else:
+        pulses = [(float(delay), settings["network_input_width_ms"], settings["network_input_nA"])
+                  for delay in times]
+        stimulus = {"type": "IClamp", "delay_width_amplitude_ms_ms_nA": pulses}
+        input_options = {"input_spec": pulses}
     windows = [(onset, None), (total - onset, None)]
-    sham, sham_metadata = episode(model, settings, windows, input_spec=stimulus)
-    active, metadata = episode(model, settings, [(onset, None), (total - onset, field)], input_spec=stimulus)
+    sham, sham_metadata = episode(model, settings, windows, **input_options)
+    active, metadata = episode(model, settings, [(onset, None), (total - onset, field)], **input_options)
     if MPI.COMM_WORLD.rank != 0:
         return
     before = active["time_ms"] <= onset
@@ -214,12 +232,17 @@ def main():
     parser.add_argument("--mode", choices=("validate", "experiment", "smoke"), default="experiment")
     parser.add_argument("--profile", choices=("four", "intermediate", "full"), default="four")
     parser.add_argument("--duration-ms", default=10.0, type=float)
+    parser.add_argument("--drive", choices=("synaptic", "current-step"), default="synaptic")
+    parser.add_argument("--synaptic-weight-us", type=float, default=0.001)
     options = parser.parse_args()
     settings = protocol() if options.config is None else protocol(options.config)
     if options.mode == "validate":
         validate_online(options.model, settings, options.output)
     elif options.mode == "experiment":
-        experiment(options.model, settings, options.output)
+        if not np.isfinite(options.synaptic_weight_us) or options.synaptic_weight_us <= 0:
+            parser.error("--synaptic-weight-us must be finite and positive.")
+        experiment(options.model, settings, options.output, drive=options.drive,
+                   synaptic_weight_uS=options.synaptic_weight_us)
     else:
         data, metadata = episode(options.model, settings, [(options.duration_ms, None)],
                                  background=True, profile=options.profile)

@@ -66,8 +66,9 @@ def _seed_synaptic_release(network, seed: int) -> None:
 class OnlineNeuronEnv(gym.Env):
     """A decision-window-level closed-loop environment backed by one NEURON run."""
 
-    def __init__(self, args, MPI_VAR, ENV_SEED: int = 0):
+    def __init__(self, args, MPI_VAR, ENV_SEED: int = 0, *, configure_network=None):
         self.args = args
+        self._configure_network = configure_network
         self.MPI_VAR = dict(MPI_VAR)
         self.MPI_VAR["GLOBALSEED"] += int(ENV_SEED)
         self.MPI_VAR["SEED"] += int(ENV_SEED)
@@ -101,6 +102,8 @@ class OnlineNeuronEnv(gym.Env):
         online_cfg = self.args.env.get("online", {})
         self.network = OnlineNetworkEnv(**self.args.env.networkParameters)
         builder(self.network, self.args, self.MPI_VAR)
+        if self._configure_network is not None:
+            self._configure_network(self.network)
         if online_cfg.get("reproducible_synapses", False):
             _seed_synaptic_release(self.network, int(self.MPI_VAR["SEED"]))
 
